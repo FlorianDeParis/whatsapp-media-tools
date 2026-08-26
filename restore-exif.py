@@ -9,13 +9,15 @@ import piexif
 img_filename_regex = re.compile(r'IMG-\d{8}-WA\d{4}\..+')
 vid_filename_regex = re.compile(r'VID-\d{8}-WA\d{4}\..+')
 
-img_filename_regex_new = re.compile(r"^IMG_(\d{8})_(\d{6}).*?\.(jpg|jpeg|png)$")
-vid_filename_regex_new = re.compile(r"^VID_(\d{8})_(\d{6}).*?\.(mp4|3gp)$")
+img_filename_regex_OP = re.compile(r"^IMG_(\d{8})_(\d{6}).*?\..+")
+vid_filename_regex_OP = re.compile(r"^VID_(\d{8})_(\d{6}).*?\..+")
 
 
-def get_datetime(filename, isOldFilename):
 
-    if isOldFilename:
+
+def get_datetime(filename, isWhatsAppFilename):
+
+    if isWhatsAppFilename:
         date_str = filename.split('-')[1]
         time_format = '%Y%m%d'
     else:
@@ -26,8 +28,8 @@ def get_datetime(filename, isOldFilename):
     return datetime.strptime(date_str, time_format)
 
 
-def get_exif_datestr(filename, isOldFilename):
-    return get_datetime(filename, isOldFilename).strftime("%Y:%m:%d %H:%M:%S")
+def get_exif_datestr(filename, isWhatsAppFilename):
+    return get_datetime(filename, isWhatsAppFilename).strftime("%Y:%m:%d %H:%M:%S")
 
 
 def get_filepaths(path, recursive):
@@ -47,9 +49,9 @@ def filter_filepaths(filepaths, allowed_ext):
     return [(fp, fn) for fp, fn in filepaths if os.path.splitext(fn)[-1] in allowed_ext]
 
 
-def make_new_exif(filename, isOldFilename):
+def make_new_exif(filename, isWhatsAppFilename):
     exif_dict = {
-        'Exif': {piexif.ExifIFD.DateTimeOriginal: get_exif_datestr(filename, isOldFilename)}}
+        'Exif': {piexif.ExifIFD.DateTimeOriginal: get_exif_datestr(filename, isWhatsAppFilename)}}
     return piexif.dump(exif_dict)
 
 
@@ -57,16 +59,16 @@ def is_whatsapp_img(filename):
     return bool(img_filename_regex.match(filename))
 
 
-def is_whatsapp_img_newer_filename(filename):
-    return bool(img_filename_regex_new.match(filename))
+def is_whatsapp_img_ONEPLUS_filename(filename):
+    return bool(img_filename_regex_OP.match(filename))
 
 
 def is_whatsapp_vid(filename):
     return bool(vid_filename_regex.match(filename))
 
 
-def is_whatsapp_vid_newer_filename(filename):
-    return bool(vid_filename_regex_new.match(filename))
+def is_whatsapp_vid_ONEPLUS_filename(filename):
+    return bool(vid_filename_regex_OP.match(filename))
 
 
 def main(path, recursive, mod, force):
@@ -94,33 +96,33 @@ def main(path, recursive, mod, force):
     abspath_len = len(abspath) + 1
     for i, (path, filename) in enumerate(filepaths):
         filepath = os.path.join(path, filename)
-        isOldFilename = True
+        isWhatsAppFilename = True
         isFileNameEligible = False
         logger.info(
             f'{i + 1:>{progress_digits}}/{num_files} - {filepath[abspath_len:]}')
         if filename.endswith('.mp4') or filename.endswith('.3gp'):
             if is_whatsapp_vid(filename):
                 isFileNameEligible = True
-            elif is_whatsapp_vid_newer_filename(filename):
-                logger.info('Filename scheme is newer, flag \'isOldFilename\' set to false.')
+            elif is_whatsapp_vid_ONEPLUS_filename(filename):
+                logger.info('Filename scheme is from ONEPLUS phones, flag \'isWhatsAppFilename\' set to false.')
                 isFileNameEligible = True
-                isOldFilename = False
+                isWhatsAppFilename = False
 
             if not isFileNameEligible:
               logger.warning('File is not a valid WhatsApp video, skipping')
               continue
 
-            date = get_datetime(filename,isOldFilename)
+            date = get_datetime(filename,isWhatsAppFilename)
             modTime = date.timestamp()
             os.utime(filepath, (modTime, modTime))
 
         elif filename.endswith('.jpg') or filename.endswith('.jpeg') or filename.endswith('.png'):
             if is_whatsapp_img(filename):
                 isFileNameEligible = True
-            elif is_whatsapp_img_newer_filename(filename):
-                logger.info('Filename scheme is newer, flag \'isOldFilename\' set to false.')
+            elif is_whatsapp_img_ONEPLUS_filename(filename):
+                logger.info('Filename scheme is from ONEPLUS phones, flag \'isWhatsAppFilename\' set to false.')
                 isFileNameEligible = True
-                isOldFilename = False
+                isWhatsAppFilename = False
 
             if not isFileNameEligible:
                 logger.warning('File is not a valid WhatsApp image, skipping')
@@ -133,17 +135,17 @@ def main(path, recursive, mod, force):
                     continue
 
                 exif_dict['Exif'][piexif.ExifIFD.DateTimeOriginal] = get_exif_datestr(
-                    filename, isOldFilename)
+                    filename, isWhatsAppFilename)
                 exif_bytes = piexif.dump(exif_dict)
             except piexif.InvalidImageDataError:
                 logger.warning(f'Invalid image data, skipping')
                 continue
             except ValueError:
                 logger.warning(f'Invalid exif, overwriting with new exif')
-                make_new_exif(filename, isOldFilename)
+                make_new_exif(filename, isWhatsAppFilename)
             piexif.insert(exif_bytes, filepath)
             if mod:
-                date = get_datetime(filename, isOldFilename)
+                date = get_datetime(filename, isWhatsAppFilename)
                 modTime = date.timestamp()
                 os.utime(filepath, (modTime, modTime))
 
