@@ -9,14 +9,25 @@ import piexif
 img_filename_regex = re.compile(r'IMG-\d{8}-WA\d{4}\..+')
 vid_filename_regex = re.compile(r'VID-\d{8}-WA\d{4}\..+')
 
-
-def get_datetime(filename):
-    date_str = filename.split('-')[1]
-    return datetime.strptime(date_str, '%Y%m%d')
+img_filename_regex_new = re.compile(r"^IMG_(\d{8})_(\d{6}).*?\.(jpg|jpeg|png)$")
+vid_filename_regex_new = re.compile(r"^VID_(\d{8})_(\d{6}).*?\.(mp4|3gp)$")
 
 
-def get_exif_datestr(filename):
-    return get_datetime(filename).strftime("%Y:%m:%d %H:%M:%S")
+def get_datetime(filename, isOldFilename):
+
+    if isOldFilename:
+        date_str = filename.split('-')[1]
+        time_format = '%Y%m%d'
+    else:
+        filenameExploded = re.split(r'[_\.]', filename)
+        date_str = filenameExploded[1]+"_"+filenameExploded[2]
+        time_format = '%Y%m%d_%H%M%S'
+
+    return datetime.strptime(date_str, time_format)
+
+
+def get_exif_datestr(filename, isOldFilename):
+    return get_datetime(filename, isOldFilename).strftime("%Y:%m:%d %H:%M:%S")
 
 
 def get_filepaths(path, recursive):
@@ -36,9 +47,9 @@ def filter_filepaths(filepaths, allowed_ext):
     return [(fp, fn) for fp, fn in filepaths if os.path.splitext(fn)[-1] in allowed_ext]
 
 
-def make_new_exif(filename):
+def make_new_exif(filename, isOldFilename):
     exif_dict = {
-        'Exif': {piexif.ExifIFD.DateTimeOriginal: get_exif_datestr(filename)}}
+        'Exif': {piexif.ExifIFD.DateTimeOriginal: get_exif_datestr(filename, isOldFilename)}}
     return piexif.dump(exif_dict)
 
 
@@ -46,8 +57,16 @@ def is_whatsapp_img(filename):
     return bool(img_filename_regex.match(filename))
 
 
+def is_whatsapp_img_newer_filename(filename):
+    return bool(img_filename_regex_new.match(filename))
+
+
 def is_whatsapp_vid(filename):
     return bool(vid_filename_regex.match(filename))
+
+
+def is_whatsapp_vid_newer_filename(filename):
+    return bool(vid_filename_regex_new.match(filename))
 
 
 def main(path, recursive, mod, force):
@@ -75,18 +94,35 @@ def main(path, recursive, mod, force):
     abspath_len = len(abspath) + 1
     for i, (path, filename) in enumerate(filepaths):
         filepath = os.path.join(path, filename)
+        isOldFilename = True
+        isFileNameEligible = False
         logger.info(
             f'{i + 1:>{progress_digits}}/{num_files} - {filepath[abspath_len:]}')
         if filename.endswith('.mp4') or filename.endswith('.3gp'):
-            if not is_whatsapp_vid(filename):
-                logger.warning('File is not a valid WhatsApp video, skipping')
-                continue
-            date = get_datetime(filename)
+            if is_whatsapp_vid(filename):
+                isFileNameEligible = True
+            elif is_whatsapp_vid_newer_filename(filename):
+                logger.info('Filename scheme is newer, flag \'isOldFilename\' set to false.')
+                isFileNameEligible = True
+                isOldFilename = False
+
+            if not isFileNameEligible:
+              logger.warning('File is not a valid WhatsApp video, skipping')
+              continue
+
+            date = get_datetime(filename,isOldFilename)
             modTime = date.timestamp()
             os.utime(filepath, (modTime, modTime))
 
-        elif filename.endswith('.jpg') or filename.endswith('.jpeg'):
-            if not is_whatsapp_img(filename):
+        elif filename.endswith('.jpg') or filename.endswith('.jpeg') or filename.endswith('.png'):
+            if is_whatsapp_img(filename):
+                isFileNameEligible = True
+            elif is_whatsapp_img_newer_filename(filename):
+                logger.info('Filename scheme is newer, flag \'isOldFilename\' set to false.')
+                isFileNameEligible = True
+                isOldFilename = False
+
+            if not isFileNameEligible:
                 logger.warning('File is not a valid WhatsApp image, skipping')
                 continue
 
@@ -97,17 +133,17 @@ def main(path, recursive, mod, force):
                     continue
 
                 exif_dict['Exif'][piexif.ExifIFD.DateTimeOriginal] = get_exif_datestr(
-                    filename)
+                    filename, isOldFilename)
                 exif_bytes = piexif.dump(exif_dict)
             except piexif.InvalidImageDataError:
                 logger.warning(f'Invalid image data, skipping')
                 continue
             except ValueError:
                 logger.warning(f'Invalid exif, overwriting with new exif')
-                make_new_exif(filename)
+                make_new_exif(filename, isOldFilename)
             piexif.insert(exif_bytes, filepath)
             if mod:
-                date = get_datetime(filename)
+                date = get_datetime(filename, isOldFilename)
                 modTime = date.timestamp()
                 os.utime(filepath, (modTime, modTime))
 
