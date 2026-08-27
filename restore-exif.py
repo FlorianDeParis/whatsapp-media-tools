@@ -9,10 +9,10 @@ import piexif
 img_filename_regex = re.compile(r'IMG-\d{8}-WA\d{4}\..+')
 vid_filename_regex = re.compile(r'VID-\d{8}-WA\d{4}\..+')
 
-img_filename_regex_OP = re.compile(r"^IMG_(\d{8})_(\d{6}).*?\..+")
-vid_filename_regex_OP = re.compile(r"^VID_(\d{8})_(\d{6}).*?\..+")
+img_filename_regex_OP = re.compile(r'^IMG_(\d{8})_(\d{6}).*?\..+')
+vid_filename_regex_OP = re.compile(r'^VID_(\d{8})_(\d{6}).*?\..+')
 
-
+filename_regex_samsung = re.compile(r'\d{8}_\d{6}\..+')
 
 
 def get_datetime(filename, isWhatsAppFilename):
